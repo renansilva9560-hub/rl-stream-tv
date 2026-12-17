@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101020">
+<title>RL STREAM TV — Gerenciador</title>
+<style>
+:root{--bg:#101020;--panel:#202039;--card:#30304c;--blue:#00ccff;--green:#55e68a;--yellow:#ffcc55;--red:#ff7070;--muted:#aeb2c8}
+*{box-sizing:border-box}body{background:var(--bg);color:#fff;font-family:Arial,sans-serif;padding:15px;margin:0;max-width:1000px;margin-inline:auto}
+header{text-align:center;padding:8px 0 18px}h1{color:var(--blue);margin:5px 0;font-size:clamp(25px,6vw,34px)}.sub{color:var(--muted);margin:0;font-size:13px}
+h2{font-size:19px;margin:24px 0 12px}.panel,.client,.section{background:var(--panel);padding:15px;border-radius:12px;margin-bottom:15px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.stat{padding:14px;border-radius:10px;background:var(--card);min-width:0}.stat span{font-size:13px;color:#d5d7e7}.stat strong{display:block;font-size:clamp(18px,5vw,25px);margin-top:8px;overflow-wrap:anywhere}
+.blue{color:var(--blue)}.green{color:var(--green)}.yellow{color:var(--yellow)}.red{color:var(--red)}
+label{display:block;color:var(--blue);font-size:14px;margin-top:8px}
+input,select,textarea{width:100%;padding:12px;margin:7px 0 12px;border:1px solid #454565;border-radius:7px;font-size:16px;background:#f8f8fc;color:#171727}
+button{padding:12px;border:0;border-radius:7px;background:#673ab7;color:#fff;font-size:14px;font-weight:600;cursor:pointer;margin:4px 3px 4px 0}button:active{transform:scale(.98)}
+button.secondary{background:#454565}button.danger{background:#a93246}button.success{background:#187a4a}
+.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}.actions button{width:100%;margin:0}
+.bar{display:flex;gap:8px;flex-wrap:wrap}.bar button{flex:1}.muted{color:var(--muted);font-size:12px;line-height:1.5}.message{color:var(--green);min-height:18px;font-size:13px}
+.client p{margin:8px 0;color:#e3e4ef;font-size:14px}.paid{color:var(--green)}.pending{color:var(--yellow)}.late{color:var(--red);font-weight:bold}
+.history-item{background:var(--card);padding:12px;border-radius:8px;margin-bottom:8px}.history-item p{margin:6px 0}.history-item small{color:var(--muted)}
+.empty{color:var(--muted);font-size:14px;padding:8px 0}.tag{display:inline-block;padding:5px 8px;border-radius:20px;background:#383852;font-size:12px;margin-top:4px}
+hr{border:0;border-top:1px solid #41415d;margin:16px 0}.hidden{display:none!important}
+@media(min-width:650px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}.actions{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header><h1>RL STREAM TV</h1><p class="sub">GERENCIADOR DE CLIENTES E FINANCEIRO</p></header>
+
+<h2>Painel financeiro</h2>
+<div class="stats">
+ <div class="stat"><span>Total de clientes</span><strong class="blue" id="total">0</strong></div>
+ <div class="stat"><span>Pagos neste mês</span><strong class="green" id="paidCount">0</strong></div>
+ <div class="stat"><span>Pendentes</span><strong class="yellow" id="pendingCount">0</strong></div>
+ <div class="stat"><span>Atrasados</span><strong class="red" id="lateCount">0</strong></div>
+ <div class="stat"><span>Faturamento previsto</span><strong class="blue" id="expected">R$ 0,00</strong></div>
+ <div class="stat"><span>Recebido neste mês</span><strong class="green" id="received">R$ 0,00</strong></div>
+ <div class="stat"><span>Falta receber</span><strong class="yellow" id="toReceive">R$ 0,00</strong></div>
+</div>
+
+<h2 id="formTitle">Cadastrar cliente</h2>
+<div class="panel">
+ <label for="name">Nome do cliente</label><input id="name" placeholder="Nome completo" autocomplete="name">
+ <label for="phone">WhatsApp</label><input id="phone" placeholder="DDD + telefone" inputmode="tel">
+ <label for="plan">Plano / serviço</label><input id="plan" placeholder="Ex.: Plano mensal">
+ <label for="screens">Quantidade de telas / unidades (opcional)</label><input id="screens" type="number" min="1" step="1" placeholder="Ex.: 1">
+ <label for="price">Valor mensal (R$)</label><input id="price" type="number" min="0.01" step="0.01" placeholder="Ex.: 35,00" inputmode="decimal">
+ <label for="due">Próximo vencimento</label><input id="due" type="date">
+ <label for="notes">Observações (opcional)</label><textarea id="notes" rows="2" placeholder="Anotações sobre o cliente"></textarea>
+ <div class="bar"><button id="saveButton" onclick="saveClient()">Cadastrar cliente</button><button id="cancelButton" class="secondary hidden" onclick="cancelEdit()">Cancelar edição</button></div>
+ <p id="message" class="message" aria-live="polite"></p>
+</div>
+
+<h2>Clientes</h2>
+<input id="search" placeholder="Pesquisar por nome, WhatsApp ou plano..." oninput="render()">
+<div id="clients"></div>
+
+<h2>Histórico de pagamentos</h2>
+<div class="section"><p class="muted">O pagamento é registrado por mês. Quando virar o mês, o cliente volta automaticamente para pendente até que um novo pagamento seja registrado. O histórico anterior é preservado.</p><div id="history"></div></div>
+
+<h2>Backup e restauração</h2>
+<div class="section">
+ <p class="muted">Baixe backups regularmente e guarde uma cópia fora do celular. A restauração substitui os dados atuais deste painel.</p>
+ <div class="bar"><button onclick="exportBackup()">Baixar backup</button><button class="secondary" onclick="document.getElementById('backupFile').click()">Restaurar backup</button>
+ <input id="backupFile" type="file" accept="application/json,.json" hidden onchange="importBackup(event)"></div>
+</div>
+<p class="muted">Versão 2.0 • Os dados ficam armazenados neste navegador/aparelho. Este arquivo ainda não usa banco de dados online nem sincroniza entre dispositivos.</p>
+
+<script>
+"use strict";
+const CLIENT_KEY="clientesRL", HISTORY_KEY="historicoPagamentosRL";
+let clients=readList(CLIENT_KEY), payments=readList(HISTORY_KEY), editingId=null;
+// Migra clientes antigos: o status "Pago" sem mês registrado vale apenas para o mês da migração.
+clients.forEach(c=>{if(c.pagamento==="Pago"&&!c.mesPagamento)c.mesPagamento=monthNow()});
+function readList(key){try{const v=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(v)?v:[]}catch(e){console.error(e);return[]}}
+function persist(){try{localStorage.setItem(CLIENT_KEY,JSON.stringify(clients));localStorage.setItem(HISTORY_KEY,JSON.stringify(payments));return true}catch(e){alert("Não foi possível salvar. Baixe um backup e confira o espaço disponível.");return false}}
+function today(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
+function monthNow(){return today().slice(0,7)}
+function money(v){return Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}
+function prettyDate(v){if(!v||!/^\\d{4}-\\d{2}-\\d{2}$/.test(v))return "Não informada";const [y,m,d]=v.split("-");return `${d}/${m}/${y}`}
+function makeId(){return (crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2)}
+function paidThisMonth(c){return payments.some(p=>(p.clientId===c.id||p.clienteId===c.id) && (p.month||p.mesReferencia)==monthNow()) || (!!c.mesPagamento && c.pagamento==="Pago" && c.mesPagamento===monthNow())}
+function saveClient(){
+ const name=document.getElementById("name").value.trim(),phone=document.getElementById("phone").value.trim(),plan=document.getElementById("plan").value.trim(),screens=document.getElementById("screens").value,priceText=document.getElementById("price").value.trim(),price=Number(priceText),due=document.getElementById("due").value,notes=document.getElementById("notes").value.trim();
+ if(!name||!phone||!priceText||!Number.isFinite(price)||price<=0||!due){alert("Preencha nome, WhatsApp, valor mensal e vencimento corretamente.");return}
+ if(editingId){const c=clients.find(x=>x.id===editingId);if(!c){alert("Cliente não encontrado.");return}Object.assign(c,{name,phone,plan,screens:screens?Number(screens):"",price,due,notes});}
+ else clients.push({id:makeId(),name,phone,plan,screens:screens?Number(screens):"",price,due,notes,payment:"Pendente"});
+ if(!persist())return;clearForm();render();document.getElementById("message").textContent="Cadastro salvo com sucesso!";
+}
+function clearForm(){["name","phone","plan","screens","price","due","notes"].forEach(id=>document.getElementById(id).value="");editingId=null;document.getElementById("saveButton").textContent="Cadastrar cliente";document.getElementById("cancelButton").classList.add("hidden");document.getElementById("formTitle").textContent="Cadastrar cliente"}
+function editClient(id){const c=clients.find(x=>x.id===id);if(!c)return;editingId=id;document.getElementById("name").value=c.name||c.nome||"";document.getElementById("phone").value=c.phone||c.whatsapp||"";document.getElementById("plan").value=c.plan||"";document.getElementById("screens").value=c.screens||"";document.getElementById("price").value=c.price??c.valor??"";document.getElementById("due").value=c.due||c.vencimento||"";document.getElementById("notes").value=c.notes||"";document.getElementById("saveButton").textContent="Salvar alterações";document.getElementById("cancelButton").classList.remove("hidden");document.getElementById("formTitle").textContent="Editar cliente";window.scrollTo({top:0,behavior:"smooth"})}
+function cancelEdit(){clearForm();document.getElementById("message").textContent="Edição cancelada."}
+function markPaid(id){const c=clients.find(x=>x.id===id);if(!c)return;if(paidThisMonth(c)){alert("Este cliente já está marcado como pago neste mês.");return}const price=Number(c.price??c.valor);if(!Number.isFinite(price)||price<=0){alert("Edite o cliente e informe um valor válido.");return}payments.push({id:makeId(),clientId:c.id,name:c.name||c.nome||"Cliente",amount:price,date:today(),month:monthNow()});c.payment="Pago";c.mesPagamento=monthNow();if(!persist())return;render()}
+function deleteClient(id){const c=clients.find(x=>x.id===id);if(!c||!confirm(`Excluir ${c.name||c.nome||"este cliente"}? O histórico de pagamentos será mantido.`))return;clients=clients.filter(x=>x.id!==id);if(editingId===id)clearForm();if(persist())render()}
+function renderHistory(){const el=document.getElementById("history");el.innerHTML="";const sorted=[...payments].sort((a,b)=>(b.date||b.data||"").localeCompare(a.date||a.data||""));if(!sorted.length){el.textContent="Nenhum pagamento registrado ainda.";el.className="empty";return}el.className="";sorted.forEach(p=>{const box=document.createElement("div");box.className="history-item";const n=document.createElement("strong");n.textContent=p.name||p.nome||"Cliente";const v=document.createElement("p");v.className="paid";v.textContent="Recebido: "+money(p.amount??p.valor);const d=document.createElement("small");d.textContent="Data: "+prettyDate(p.date||p.data);box.append(n,v,d);el.append(box)})}
+function render(){
+ const query=document.getElementById("search").value.trim().toLocaleLowerCase("pt-BR");const list=document.getElementById("clients");list.innerHTML="";
+ let paid=0,pending=0,late=0,expected=0,toReceive=0;
+ clients.forEach(c=>{const price=Number(c.price??c.valor)||0;expected+=price;if(paidThisMonth(c))paid++;else{pending++;toReceive+=price;if((c.due||c.vencimento)&&(c.due||c.vencimento)<today())late++}});
+ const received=payments.filter(p=>(p.month||p.mesReferencia||(p.date||p.data||"").slice(0,7))===monthNow()).reduce((s,p)=>s+Number((p.amount??p.valor) || 0),0);
+ document.getElementById("total").textContent=clients.length;document.getElementById("paidCount").textContent=paid;document.getElementById("pendingCount").textContent=pending;document.getElementById("lateCount").textContent=late;document.getElementById("expected").textContent=money(expected);document.getElementById("received").textContent=money(received);document.getElementById("toReceive").textContent=money(toReceive);
+ const filtered=clients.filter(c=>[c.name,c.nome,c.phone,c.whatsapp,c.plan].some(v=>String(v||"").toLocaleLowerCase("pt-BR").includes(query)));
+ if(!filtered.length){const p=document.createElement("p");p.className="empty";p.textContent=clients.length?"Nenhum cliente encontrado.":"Você ainda não cadastrou clientes.";list.append(p)}
+ filtered.forEach(c=>{const name=c.name||c.nome||"Sem nome",phone=c.phone||c.whatsapp||"—",due=c.due||c.vencimento,price=Number(c.price??c.valor)||0,isPaid=paidThisMonth(c),isLate=!isPaid&&due&&due<today();const box=document.createElement("div");box.className="client";const title=document.createElement("strong");title.textContent=name;const info=document.createElement("p");info.textContent=`WhatsApp: ${phone} | Vencimento: ${prettyDate(due)}`;const plan=document.createElement("p");plan.textContent=`Plano/serviço: ${c.plan||"Não informado"}${c.screens?` | Quantidade: ${c.screens}`:""}`;const val=document.createElement("p");val.textContent="Mensalidade: "+money(price);const status=document.createElement("p");status.className=isPaid?"paid":isLate?"late":"pending";status.textContent=isPaid?"Pagamento: Pago neste mês":isLate?"MENSALIDADE ATRASADA!":"Pagamento: Pendente";const actions=document.createElement("div");actions.className="actions";const pay=document.createElement("button");pay.className="success";pay.textContent=isPaid?"Pago neste mês":"Marcar como pago";pay.disabled=isPaid;pay.onclick=()=>markPaid(c.id);const edit=document.createElement("button");edit.className="secondary";edit.textContent="Editar";edit.onclick=()=>editClient(c.id);const del=document.createElement("button");del.className="danger";del.textContent="Excluir";del.onclick=()=>deleteClient(c.id);actions.append(pay,edit,del);box.append(title,info,plan,val,status,actions);if(c.notes){const note=document.createElement("p");note.textContent="Observações: "+c.notes;box.append(note)}list.append(box)});
+ renderHistory();
+}
+function exportBackup(){const data={app:"RL STREAM TV",version:2,exportedAt:new Date().toISOString(),clients,payments};const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="backup-rl-stream-tv.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function importBackup(event){const file=event.target.files&&event.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(reader.result);const importedClients=data.clients||data.clientes;const importedPayments=data.payments||data.historicoPagamentos;if(!Array.isArray(importedClients)||!Array.isArray(importedPayments))throw Error("Formato inválido");if(!confirm("A restauração vai substituir os dados atuais deste painel. Deseja continuar?"))return;clients=importedClients.map(c=>({...c,id:c.id||makeId()}));payments=importedPayments.map(p=>({...p,id:p.id||makeId()}));if(persist()){clearForm();render();alert("Backup restaurado com sucesso!")}}catch(e){alert("Arquivo inválido. Selecione um backup JSON deste sistema.")}finally{event.target.value=""}};reader.readAsText(file)}
+render();
+</script>
+</body>
+</html>
